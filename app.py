@@ -141,6 +141,19 @@ def extract_json(response):
     raise ValueError("No valid JSON found in AI response.")
 
 
+def filter_numeric(data, column, condition, value):
+    if condition == "Greater than":
+        data = data[data[column] > value]
+
+    elif condition == "Less than":
+        data = data[data[column] < value]
+
+    elif condition == "Equal to":
+        data = data[data[column] == value]
+
+    return data
+
+
 # ---------------- APP TITLE ----------------
 
 st.title("📊 Social Media Post Performance Analyzer")
@@ -206,9 +219,319 @@ if df.empty:
 
 st.header("2. Dataset Preview")
 
-st.dataframe(df.head(10), use_container_width=True)
+st.subheader("Complete Social Media Dataset")
+
+preview_columns = [
+    "post_id", "platform", "post_type",
+    "posted_at", "caption", "likes",
+    "comments", "shares", "engagement_score",
+    "day", "day_hour", "hour"
+]
+
+# Display the complete dataset FIRST
+st.dataframe(
+    df[preview_columns],
+    use_container_width=True,
+    height=400
+)
 
 st.caption(f"Total valid records: {len(df)}")
+
+st.divider()
+
+
+# ---------------- SEARCH AND FILTERS ----------------
+
+st.subheader("Search and Filter Dataset")
+
+st.write(
+    "Combine multiple filters to find specific social media posts."
+)
+
+# Search by Post ID and Caption
+col1, col2 = st.columns(2)
+
+with col1:
+    post_id_search = st.text_input(
+        "Search by Post ID",
+        placeholder="Enter Post ID..."
+    )
+
+with col2:
+    caption_search = st.text_input(
+        "Search by Caption",
+        placeholder="Enter caption keywords..."
+    )
+
+
+# Platform, Post Type and Day
+col1, col2, col3 = st.columns(3)
+
+with col1:
+    platform_options = ["All Platforms"] + sorted(
+        df["platform"].dropna().astype(str).unique().tolist()
+    )
+
+    selected_platform = st.selectbox(
+        "Filter by Platform",
+        platform_options
+    )
+
+with col2:
+    post_type_options = ["All Post Types"] + sorted(
+        df["post_type"].dropna().astype(str).unique().tolist()
+    )
+
+    selected_post_type = st.selectbox(
+        "Filter by Post Type",
+        post_type_options
+    )
+
+with col3:
+    day_options = ["All Days"] + [
+        day for day in [
+            "Monday", "Tuesday", "Wednesday",
+            "Thursday", "Friday", "Saturday", "Sunday"
+        ]
+        if day in df["day"].unique()
+    ]
+
+    selected_day = st.selectbox(
+        "Filter by Day",
+        day_options
+    )
+
+
+# Day and Hour
+day_hour_options = ["All Day-Hour Slots"] + sorted(
+    df["day_hour"].dropna().unique().tolist()
+)
+
+selected_day_hour = st.selectbox(
+    "Filter by Day and Hour",
+    day_hour_options
+)
+
+
+# Date Range
+st.subheader("Filter by Posting Date")
+
+date_col1, date_col2 = st.columns(2)
+
+minimum_date = df["posted_at"].min().date()
+maximum_date = df["posted_at"].max().date()
+
+with date_col1:
+    start_date = st.date_input(
+        "From Date",
+        value=minimum_date,
+        min_value=minimum_date,
+        max_value=maximum_date
+    )
+
+with date_col2:
+    end_date = st.date_input(
+        "To Date",
+        value=maximum_date,
+        min_value=minimum_date,
+        max_value=maximum_date
+    )
+
+
+# Likes, Comments and Shares
+st.subheader("Advanced Numeric Filters")
+
+st.caption(
+    "Choose a condition and enter a value. "
+    "Select All if you do not want to apply that filter."
+)
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+    likes_condition = st.selectbox(
+        "Likes Condition",
+        ["All", "Greater than", "Less than", "Equal to"],
+        key="likes_condition"
+    )
+
+    likes_value = st.number_input(
+        "Likes Value",
+        min_value=0.0,
+        value=0.0,
+        step=1.0,
+        key="likes_value"
+    )
+
+with col2:
+    comments_condition = st.selectbox(
+        "Comments Condition",
+        ["All", "Greater than", "Less than", "Equal to"],
+        key="comments_condition"
+    )
+
+    comments_value = st.number_input(
+        "Comments Value",
+        min_value=0.0,
+        value=0.0,
+        step=1.0,
+        key="comments_value"
+    )
+
+with col3:
+    shares_condition = st.selectbox(
+        "Shares Condition",
+        ["All", "Greater than", "Less than", "Equal to"],
+        key="shares_condition"
+    )
+
+    shares_value = st.number_input(
+        "Shares Value",
+        min_value=0.0,
+        value=0.0,
+        step=1.0,
+        key="shares_value"
+    )
+
+
+# Engagement Score and Hour
+col1, col2 = st.columns(2)
+
+with col1:
+    engagement_condition = st.selectbox(
+        "Engagement Score Condition",
+        ["All", "Greater than", "Less than", "Equal to"],
+        key="engagement_condition"
+    )
+
+    engagement_value = st.number_input(
+        "Engagement Score Value",
+        min_value=0.0,
+        value=0.0,
+        step=1.0,
+        key="engagement_value"
+    )
+
+with col2:
+    hour_condition = st.selectbox(
+        "Hour Condition",
+        ["All", "Greater than", "Less than", "Equal to"],
+        key="hour_condition"
+    )
+
+    hour_value = st.number_input(
+        "Hour Value (0–23)",
+        min_value=0,
+        max_value=23,
+        value=0,
+        step=1,
+        key="hour_value"
+    )
+
+
+# ---------------- APPLY ALL FILTERS ----------------
+
+filtered_df = df.copy()
+
+# Post ID Search
+if post_id_search:
+    filtered_df = filtered_df[
+        filtered_df["post_id"].astype(str).str.contains(
+            post_id_search,
+            case=False,
+            na=False
+        )
+    ]
+
+# Caption Search
+if caption_search:
+    filtered_df = filtered_df[
+        filtered_df["caption"].astype(str).str.contains(
+            caption_search,
+            case=False,
+            na=False
+        )
+    ]
+
+# Platform Filter
+if selected_platform != "All Platforms":
+    filtered_df = filtered_df[
+        filtered_df["platform"] == selected_platform
+    ]
+
+# Post Type Filter
+if selected_post_type != "All Post Types":
+    filtered_df = filtered_df[
+        filtered_df["post_type"] == selected_post_type
+    ]
+
+# Day Filter
+if selected_day != "All Days":
+    filtered_df = filtered_df[
+        filtered_df["day"] == selected_day
+    ]
+
+# Day-Hour Filter
+if selected_day_hour != "All Day-Hour Slots":
+    filtered_df = filtered_df[
+        filtered_df["day_hour"] == selected_day_hour
+    ]
+
+# Date Range Filter
+if start_date > end_date:
+    st.error("From Date cannot be later than To Date.")
+    filtered_df = filtered_df.iloc[0:0]
+
+else:
+    filtered_df = filtered_df[
+        (filtered_df["posted_at"].dt.date >= start_date)
+        &
+        (filtered_df["posted_at"].dt.date <= end_date)
+    ]
+
+# Numeric Filters
+filtered_df = filter_numeric(
+    filtered_df, "likes", likes_condition, likes_value
+)
+
+filtered_df = filter_numeric(
+    filtered_df, "comments", comments_condition, comments_value
+)
+
+filtered_df = filter_numeric(
+    filtered_df, "shares", shares_condition, shares_value
+)
+
+filtered_df = filter_numeric(
+    filtered_df, "engagement_score",
+    engagement_condition, engagement_value
+)
+
+filtered_df = filter_numeric(
+    filtered_df, "hour", hour_condition, hour_value
+)
+
+
+# ---------------- FILTERED RESULTS ----------------
+
+st.divider()
+
+st.subheader("Filtered Dataset Results")
+
+st.metric(
+    "Matching Posts",
+    len(filtered_df),
+    delta=f"out of {len(df)} total posts"
+)
+
+if not filtered_df.empty:
+    st.dataframe(
+        filtered_df[preview_columns],
+        use_container_width=True,
+        height=500
+    )
+else:
+    st.warning("No posts match your selected filters.")
 
 
 # ---------------- SUMMARY METRICS ----------------
