@@ -66,6 +66,7 @@ def prepare_data(df):
 
     df["day"] = df["posted_at"].dt.day_name()
     df["hour"] = df["posted_at"].dt.hour
+
     df["day_hour"] = (
         df["day"] + " at " +
         df["hour"].astype(str).str.zfill(2) + ":00"
@@ -128,15 +129,13 @@ def extract_json(response):
     end = response.rfind("}")
 
     if start != -1 and end != -1:
-        response = response[start:end + 1]
-        return json.loads(response)
+        return json.loads(response[start:end + 1])
 
     start = response.find("[")
     end = response.rfind("]")
 
     if start != -1 and end != -1:
-        response = response[start:end + 1]
-        return json.loads(response)
+        return json.loads(response[start:end + 1])
 
     raise ValueError("No valid JSON found in AI response.")
 
@@ -218,7 +217,6 @@ if df.empty:
 # ---------------- DATA PREVIEW ----------------
 
 st.header("2. Dataset Preview")
-
 st.subheader("Complete Social Media Dataset")
 
 preview_columns = [
@@ -228,7 +226,6 @@ preview_columns = [
     "day", "day_hour", "hour"
 ]
 
-# Display the complete dataset FIRST
 st.dataframe(
     df[preview_columns],
     use_container_width=True,
@@ -248,7 +245,6 @@ st.write(
     "Combine multiple filters to find specific social media posts."
 )
 
-# Search by Post ID and Caption
 col1, col2 = st.columns(2)
 
 with col1:
@@ -263,8 +259,6 @@ with col2:
         placeholder="Enter caption keywords..."
     )
 
-
-# Platform, Post Type and Day
 col1, col2, col3 = st.columns(3)
 
 with col1:
@@ -301,8 +295,6 @@ with col3:
         day_options
     )
 
-
-# Day and Hour
 day_hour_options = ["All Day-Hour Slots"] + sorted(
     df["day_hour"].dropna().unique().tolist()
 )
@@ -313,7 +305,8 @@ selected_day_hour = st.selectbox(
 )
 
 
-# Date Range
+# ---------------- DATE RANGE ----------------
+
 st.subheader("Filter by Posting Date")
 
 date_col1, date_col2 = st.columns(2)
@@ -338,7 +331,8 @@ with date_col2:
     )
 
 
-# Likes, Comments and Shares
+# ---------------- NUMERIC FILTERS ----------------
+
 st.subheader("Advanced Numeric Filters")
 
 st.caption(
@@ -393,8 +387,6 @@ with col3:
         key="shares_value"
     )
 
-
-# Engagement Score and Hour
 col1, col2 = st.columns(2)
 
 with col1:
@@ -433,7 +425,6 @@ with col2:
 
 filtered_df = df.copy()
 
-# Post ID Search
 if post_id_search:
     filtered_df = filtered_df[
         filtered_df["post_id"].astype(str).str.contains(
@@ -443,7 +434,6 @@ if post_id_search:
         )
     ]
 
-# Caption Search
 if caption_search:
     filtered_df = filtered_df[
         filtered_df["caption"].astype(str).str.contains(
@@ -453,35 +443,29 @@ if caption_search:
         )
     ]
 
-# Platform Filter
 if selected_platform != "All Platforms":
     filtered_df = filtered_df[
         filtered_df["platform"] == selected_platform
     ]
 
-# Post Type Filter
 if selected_post_type != "All Post Types":
     filtered_df = filtered_df[
         filtered_df["post_type"] == selected_post_type
     ]
 
-# Day Filter
 if selected_day != "All Days":
     filtered_df = filtered_df[
         filtered_df["day"] == selected_day
     ]
 
-# Day-Hour Filter
 if selected_day_hour != "All Day-Hour Slots":
     filtered_df = filtered_df[
         filtered_df["day_hour"] == selected_day_hour
     ]
 
-# Date Range Filter
 if start_date > end_date:
     st.error("From Date cannot be later than To Date.")
     filtered_df = filtered_df.iloc[0:0]
-
 else:
     filtered_df = filtered_df[
         (filtered_df["posted_at"].dt.date >= start_date)
@@ -489,7 +473,6 @@ else:
         (filtered_df["posted_at"].dt.date <= end_date)
     ]
 
-# Numeric Filters
 filtered_df = filter_numeric(
     filtered_df, "likes", likes_condition, likes_value
 )
@@ -515,7 +498,6 @@ filtered_df = filter_numeric(
 # ---------------- FILTERED RESULTS ----------------
 
 st.divider()
-
 st.subheader("Filtered Dataset Results")
 
 st.metric(
@@ -676,7 +658,7 @@ if st.button("Analyze Top Posts with AI"):
         prompt = read_prompt("analysis_prompt.txt")
 
         if not client:
-            st.error("Please configure your GROQ_API_KEY in the .env file.")
+            st.error("Please configure your GROQ_API_KEY.")
         elif not prompt:
             st.error("Analysis prompt file not found.")
         else:
@@ -717,7 +699,7 @@ if st.button("Generate AI Post Ideas"):
         prompt = read_prompt("idea_generation_prompt.txt")
 
         if not client:
-            st.error("Please configure your GROQ_API_KEY in the .env file.")
+            st.error("Please configure your GROQ_API_KEY.")
         elif not prompt:
             st.error("Idea generation prompt file not found.")
         else:
@@ -730,7 +712,13 @@ if st.button("Generate AI Post Ideas"):
 
 Pandas-computed best posting slot: {best_time}
 
-Return exactly 5 ideas in JSON format:
+Return exactly 5 ideas in JSON format.
+Every idea must use this exact best_time value:
+"{best_time}"
+
+Do not change, reformat, or invent the best_time.
+
+Return only valid JSON with this structure:
 {{
   "ideas": [
     {{
@@ -746,27 +734,37 @@ Return exactly 5 ideas in JSON format:
             response = client.chat.completions.create(
                 model="openai/gpt-oss-120b",
                 messages=[
-                    {"role": "system", "content": full_prompt},
+                    {
+                        "role": "system",
+                        "content": full_prompt
+                    },
                     {
                         "role": "user",
                         "content": json.dumps(limited_data)
                     }
                 ],
-                temperature=0.7
+                temperature=0.3
             )
 
             result = extract_json(
                 response.choices[0].message.content
             )
 
-            ideas = result.get("ideas", []) if isinstance(result, dict) else result
+            ideas = (
+                result.get("ideas", [])
+                if isinstance(result, dict)
+                else result
+            )
 
-            if len(ideas) != 5:
+            if not isinstance(ideas, list) or len(ideas) != 5:
                 st.error("AI did not return exactly 5 ideas. Please try again.")
             else:
                 valid_ideas = []
 
                 for idea in ideas:
+                    if not isinstance(idea, dict):
+                        continue
+
                     if (
                         idea.get("platform") in PLATFORMS
                         and idea.get("post_type") in POST_TYPES
